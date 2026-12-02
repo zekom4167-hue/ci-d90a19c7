@@ -27,6 +27,7 @@ button{font-family:inherit;cursor:pointer}
 <div class="hd"><img src="icon.svg" width="52" height="52" alt=""><div><h1>مكالمة مترجمة</h1><div class="tag">إنت وصديقك تفتحوا نفس اللينك وتتكلموا</div></div></div>
 <div class="warn hide" id="env"></div>
 <div class="card"><label for="lang">لغتي أنا (اللي هتتكلم بيها)</label><select id="lang"></select></div>
+<div class="warn hide" id="vw"></div>
 <div class="card"><div style="font-size:14px;margin-bottom:8px;color:#dbe6ff">فحص الصوت والمايك (اضغطهم الأول)</div><div class="row"><button id="tv" class="sm">🔊 جرّب الصوت</button><button id="tm" class="sm">🎙 جرّب المايك</button></div><pre id="diag" style="direction:rtl;white-space:pre-wrap;font-size:12px;color:#9db2dc;margin:8px 0 0;max-height:130px;overflow:auto;font-family:inherit">جاهز.</pre></div>
 <div id="setup" class="card">
  <div class="sub" id="setupmsg">اعمل غرفة وابعت اللينك لصديقك. هو يفتحه في Chrome ويختار لغته.</div>
@@ -35,6 +36,7 @@ button{font-family:inherit;cursor:pointer}
  <div id="linkbox" class="hide"><div class="link" id="link"></div><div class="row"><button id="copy" class="sm">نسخ اللينك</button><button id="share" class="sm">مشاركة</button></div></div>
 </div>
 <div class="card"><div class="status"><span id="dot" class="dot"></span><span id="st">مش متصل</span></div></div>
+<div class="card"><div style="font-size:14px;margin-bottom:6px;color:#dbe6ff">صوت الترجمة</div><label style="font-size:12px">الصوت المستخدم (للغتي)</label><select id="vsel" style="width:100%;margin:4px 0 8px"></select><button id="vtest" class="sm" style="width:100%;margin-bottom:8px">🔊 جرّب الصوت ده</button><label style="font-size:12px">السرعة</label><input id="vrate" dir="ltr" type="range" min="0.8" max="1.4" step="0.05" style="width:100%"><label style="font-size:12px">الصوت</label><input id="vvol" dir="ltr" type="range" min="0.3" max="1" step="0.1" style="width:100%"></div>
 <button id="start" class="big hide" disabled>ابدأ الكلام</button>
 <div style="height:10px"></div>
 <div class="card"><div id="live" class="sub" style="min-height:22px"></div><div id="log"><div class="sub">الكلام هيظهر هنا.</div></div>
