@@ -1,4 +1,9 @@
 const LANGS=[["ar","العربية","🇪🇬","ar-EG"],["en","English","🇬🇧","en-US"],["fr","Français","🇫🇷","fr-FR"],["es","Español","🇪🇸","es-ES"],["de","Deutsch","🇩🇪","de-DE"],["it","Italiano","🇮🇹","it-IT"],["tr","Türkçe","🇹🇷","tr-TR"],["ru","Русский","🇷🇺","ru-RU"],["pt","Português","🇧🇷","pt-BR"],["hi","हिन्दी","🇮🇳","hi-IN"],["ur","اردو","🇵🇰","ur-PK"],["id","Indonesia","🇮🇩","id-ID"],["zh-CN","中文","🇨🇳","zh-CN"],["ja","日本語","🇯🇵","ja-JP"],["ko","한국어","🇰🇷","ko-KR"],["nl","Nederlands","🇳🇱","nl-NL"],["pl","Polski","🇵🇱","pl-PL"],["uk","Українська","🇺🇦","uk-UA"],["fa","فارسی","🇮🇷","fa-IR"],["he","עברית","🇮🇱","he-IL"],["sv","Svenska","🇸🇪","sv-SE"],["el","Ελληνικά","🇬🇷","el-GR"],["th","ไทย","🇹🇭","th-TH"],["vi","Tiếng Việt","🇻🇳","vi-VN"],["bn","বাংলা","🇧🇩","bn-BD"],["sw","Kiswahili","🇰🇪","sw-KE"],["fil","Filipino","🇵🇭","fil-PH"]];
+
+const DG=[];function diag(m){DG.push(new Date().toLocaleTimeString("en-GB")+" "+m);if(DG.length>40)DG.shift();const d=document.getElementById("diag");if(d)d.textContent=DG.join("\n")}
+function arVoiceInfo(){const v=speechSynthesis.getVoices();const ar=v.filter(x=>x.lang.toLowerCase().startsWith("ar"));return "أصوات: "+v.length+" | عربي: "+ar.length}
+let _unl=false;function unlockTTS(){if(_unl||!("speechSynthesis" in window))return;_unl=true;try{const u=new SpeechSynthesisUtterance(" ");u.volume=0;speechSynthesis.speak(u);diag("فتحنا الصوت (unlock)")}catch(e){diag("unlock فشل")}}
+document.addEventListener("pointerdown",unlockTTS,{once:true});
 const $=id=>document.getElementById(id);
 const sel=$("lang");LANGS.forEach((l,i)=>{const o=document.createElement("option");o.value=i;o.textContent=l[2]+" "+l[1];sel.appendChild(o)});
 sel.value=localStorage.getItem("clang")||0;sel.onchange=()=>{localStorage.setItem("clang",sel.value);if(conn&&conn.open)conn.send({t:"hello",lang:me().code})};
@@ -13,9 +18,14 @@ async function translate(text,from,to){
  if(from===to)return text;
  try{const r=await fetch("https://translate.googleapis.com/translate_a/single?client=gtx&dt=t&sl="+from+"&tl="+to+"&q="+encodeURIComponent(text));if(!r.ok)throw 0;const j=await r.json();const t=j[0].map(x=>x[0]).join("");if(!t)throw 0;return t}
  catch(e){const m=c=>c==="fil"?"tl":c;const r=await fetch("https://api.mymemory.translated.net/get?q="+encodeURIComponent(text)+"&langpair="+m(from)+"|"+m(to));const j=await r.json();if(j.responseStatus!==200)throw new Error("translate failed");return j.responseData.translatedText}}
-function speak(text,bcp){return new Promise(res=>{if(muted||!("speechSynthesis" in window))return res();
- const u=new SpeechSynthesisUtterance(text);u.lang=bcp;u.rate=1;const v=voices.find(v=>v.lang===bcp)||voices.find(v=>v.lang.startsWith(bcp.slice(0,2)));if(v)u.voice=v;
- let d=false;const f=()=>{if(!d){d=true;setTimeout(res,500)}};u.onend=f;u.onerror=f;setTimeout(f,20000);speechSynthesis.speak(u)})}
+function speak(text,bcp,rate){return new Promise(res=>{if(typeof muted!=="undefined"&&muted)return res();if(!("speechSynthesis" in window)){diag("المتصفح مفيهوش نطق");return res()}
+ try{speechSynthesis.resume()}catch(e){}
+ const u=new SpeechSynthesisUtterance(text);u.lang=bcp;u.rate=1;u.volume=1;
+ const vs=speechSynthesis.getVoices();const v=vs.find(v=>v.lang===bcp)||vs.find(v=>v.lang.replace("_","-").toLowerCase().startsWith(bcp.slice(0,2).toLowerCase()));if(v){u.voice=v}else{diag("مفيش صوت للغة "+bcp+" - بنستخدم الافتراضي")}
+ let d=false;const f=()=>{if(!d){d=true;setTimeout(res,400)}};
+ u.onstart=()=>diag("بدأ النطق ("+bcp+")");u.onend=()=>{diag("خلص النطق");f()};u.onerror=e=>{diag("خطأ نطق: "+(e.error||"?"));if(e.error==="not-allowed"){const w=document.getElementById("env");if(w){w.classList.remove("hide");w.style.display="block";w.innerHTML="🔇 المتصفح منع الصوت لأنك لسه ماضغطتش على الصفحة. <b>اضغط على أي زرار (مثلا جرّب الصوت)</b> وبعدها هيشتغل."}_unl=false;document.addEventListener("pointerdown",unlockTTS,{once:true})}f()};
+ setTimeout(()=>{if(!d)diag("النطق ماخلصش في الوقت - ممكن مفيش صوت متسطب أو الصوت واطي");f()},Math.min(25000,4000+text.length*180));
+ if(speechSynthesis.speaking||speechSynthesis.pending){speechSynthesis.cancel();setTimeout(()=>speechSynthesis.speak(u),120)}else speechSynthesis.speak(u)})}
 const queue=[];let busy=false;
 async function pump(){if(busy)return;busy=true;while(queue.length){const m=queue.shift();
  try{const out=await translate(m.text,m.lang,me().code);add("fr","صديقك قال",out,m.lang===me().code?"":m.text);
@@ -44,8 +54,8 @@ function joinRoom(){$("create").classList.add("hide");$("setupmsg").textContent=
 function send(text){if(!(conn&&conn.open))return;conn.send({t:"msg",text,lang:me().code});add("me","إنت قلت",text,"")}
 function startRec(){if(!SR||!active||speaking)return;try{rec&&rec.abort()}catch(e){}
  rec=new SR();rec.lang=me().bcp;rec.continuous=true;rec.interimResults=true;
- rec.onresult=e=>{let interim="";for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal){const t=r[0].transcript.trim();if(t)send(t);$("live").textContent=""}else interim+=r[0].transcript}if(interim)$("live").textContent="… "+interim};
- rec.onerror=e=>{if(e.error==="not-allowed"||e.error==="service-not-allowed"){active=false;setSt("المايك مرفوض. اسمح بيه من إعدادات Chrome.","")}};
+ rec.onresult=e=>{let interim="";for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal){const t=r[0].transcript.trim();diag("نص نهائي: "+t);if(t)send(t);$("live").textContent=""}else interim+=r[0].transcript}if(interim)$("live").textContent="… "+interim};
+ rec.onstart=()=>diag("المايك بدأ يسمع");rec.onaudiostart=()=>diag("المايك التقط صوت");rec.onspeechstart=()=>diag("سمعت كلام");rec.onerror=e=>{diag("خطأ تعرف: "+e.error);if(e.error==="not-allowed"||e.error==="service-not-allowed"){active=false;setSt("المايك مرفوض. اسمح بيه من إعدادات Chrome.","")}};
  rec.onend=()=>{if(active&&!speaking)setTimeout(startRec,250)};
  try{rec.start()}catch(e){}}
 $("start").onclick=async()=>{
@@ -61,3 +71,9 @@ $("create").onclick=createRoom;
 (function(){const ua=navigator.userAgent;const e=$("env");if(!SR||/FBAN|FBAV|Instagram|Messenger|WhatsApp|; wv\)|Line\//i.test(ua)){e.classList.remove("hide");e.innerHTML="⚠️ افتح اللينك في <b>Chrome</b> نفسه (مش من جوه ماسنجر أو واتساب أو إنستجرام)، وإلا المايك مش هيشتغل."}})();
 if(ROOM)joinRoom();
 window.__t={send,get conn(){return conn&&conn.open},get link(){return window.__link},setLang:i=>{sel.value=i}};
+
+function refreshV(){diag(arVoiceInfo())}
+if("speechSynthesis" in window){setTimeout(refreshV,800);speechSynthesis.addEventListener&&speechSynthesis.addEventListener("voiceschanged",refreshV)}
+$("tv").onclick=async()=>{unlockTTS();diag("اختبار الصوت…");await speak("مرحبا، ده اختبار الصوت.","ar-EG");const l=me();if(l.code!=="ar")await speak("Hello, this is a voice test.",l.bcp)};
+$("tm").onclick=async()=>{if(!SR){diag("مفيش SpeechRecognition في المتصفح ده");return}try{const st=await navigator.mediaDevices.getUserMedia({audio:true});st.getTracks().forEach(t=>t.stop());diag("إذن المايك تمام")}catch(e){diag("المايك مرفوض: "+e.name);return}
+ const r=new SR();r.lang=me().bcp;r.onstart=()=>diag("اتكلم دلوقتي…");r.onerror=e=>diag("خطأ تعرف: "+e.error);r.onresult=e=>diag("سمعتك: "+e.results[0][0].transcript);r.onend=()=>diag("انتهى الاختبار");try{r.start()}catch(e){diag("start فشل")}};
