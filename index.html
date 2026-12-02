@@ -61,13 +61,14 @@ select{width:100%;padding:12px;border-radius:12px;background:#0d2145;color:var(-
 <div><label for="ttsarvoice">صوت الترجمة العربي</label><select id="ttsarvoice"><option value="">تلقائي</option></select></div></div>
 </div>
 
+<div class="card"><div style="font-size:14px;margin-bottom:8px;color:#dbe6ff">فحص سريع قبل المكالمة (من غير مكالمة)</div><div class="row"><button id="tv" class="sm">🔊 جرّب الصوت</button><button id="tm" class="sm">🎙 جرّب المايك</button></div><div id="tr" class="sub" style="margin:8px 0 0"></div></div>
 <button id="go" class="big">ابدأ الترجمة</button><div style="height:8px"></div><button id="skip" class="sm" style="width:100%">⇄ بدّل الدور يدويا (لو الدور علّق)</button>
 <div style="height:12px"></div>
 
 <div class="card"><div class="status"><span id="dot" class="dot"></span><span id="st">جاهز</span></div></div>
 <div class="card"><div id="log"><div class="sub" style="margin:0">الجمل هتظهر هنا.</div></div></div>
 
-<div class="warn" id="warn"></div>
+<div class="warn" id="env" style="display:none;margin-bottom:10px"></div><div class="warn" id="warn"></div>
 <div style="height:10px"></div>
 <div class="sub" style="font-size:12px">التعرف على الصوت والترجمة بيمروا على خوادم Google. الترجمة آلية وممكن تغلط في الأرقام والأسماء. أبلغ صديقك إن الترجمة آلية.</div>
 </div>

@@ -67,3 +67,11 @@ if(location.search.includes("demo")){
  add("fr","صديقك قال (عرض تجريبي)","أنا بخير، شكرا. وأنت؟","I'm fine, thanks. And you?");
  add("me","إنت قلت (عرض تجريبي)","I'm great, I'm calling about the project.","أنا تمام، بتصل بخصوص المشروع.");
  setSt("بسمع صديقك… (English)","fr")}
+
+// environment check: in-app browsers / WebViews lack speech recognition
+(function(){const ua=navigator.userAgent;const inapp=/FBAN|FBAV|Instagram|Messenger|WhatsApp|; wv\)|Line\//i.test(ua);const e=$("env");
+ if(!SR||inapp){e.style.display="block";e.innerHTML="⚠️ شكلك فاتح الصفحة من جوه تطبيق (ماسنجر/واتساب/إنستجرام) أو متصفح مش بيدعم الصوت. انسخ اللينك وافتحه في <b>Chrome</b> نفسه، وإلا المايك مش هيشتغل."}})();
+$("tv").onclick=async()=>{const l=LANGS[sel.value];$("tr").textContent="بنطق جملة تجريبية…";await speak("مرحبا، ده اختبار الصوت العربي.",AR.bcp,1);const hasAr=voices.some(v=>v.lang.startsWith("ar"));$("tr").textContent=hasAr?"لو سمعت الجملة يبقى الصوت تمام. دلوقتي جرّب لغة صديقك من القائمة وكرر.":"مفيش صوت عربي متسطب على موبايلك. سطبه من إعدادات الموبايل: تحويل النص إلى كلام، وبعدين جرّب تاني."; await speak(({en:"Hello, this is a voice test.",fr:"Bonjour, ceci est un test.",es:"Hola, esto es una prueba.",de:"Hallo, das ist ein Test.",tr:"Merhaba, bu bir test."})[l[0]]||"Hello, this is a voice test.",l[3],1)};
+$("tm").onclick=async()=>{if(!SR){$("tr").textContent="المتصفح مش بيدعم التعرف على الصوت. استخدم Chrome.";return}
+ try{const st=await navigator.mediaDevices.getUserMedia({audio:true});st.getTracks().forEach(t=>t.stop())}catch(e){$("tr").textContent="المايك مرفوض. اسمح بيه من إعدادات الموقع في Chrome.";return}
+ $("tr").textContent="اتكلم عربي دلوقتي…";try{const t=await listen(AR.bcp);$("tr").textContent=t?("سمعتك: "+t):"ما سمعتش حاجة. قرّب من المايك وجرّب تاني."}catch(e){$("tr").textContent="المايك مرفوض."}};
