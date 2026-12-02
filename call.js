@@ -52,9 +52,17 @@ function joinRoom(){$("create").classList.add("hide");$("setupmsg").textContent=
   setTimeout(()=>{if(!(conn&&conn.open))setSt("مش قادر يوصل. اتأكد إن صديقك فاتح الغرفة ولسه شغالة.","")},15000)});
  peer.on("error",e=>setSt(e.type==="peer-unavailable"?"الغرفة مش موجودة أو صديقك قفلها":"خطأ: "+e.type,""))}
 function send(text){if(!(conn&&conn.open))return;conn.send({t:"msg",text,lang:me().code});add("me","إنت قلت",text,"")}
-function startRec(){if(!SR||!active||speaking)return;try{rec&&rec.abort()}catch(e){}
+let RS={},RT=null;
+const NR=x=>x.toLowerCase().replace(/[\p{P}\s]/gu,"");
+function after(t,sent){if(!sent)return t;const ns=NR(sent);if(!NR(t).startsWith(ns))return null;let k=0,i=0;for(;i<t.length&&k<ns.length;i++){if(NR(t[i]))k++}return t.slice(i).replace(/^[\p{P}\s]+/u,"").trim()}
+function handleRes(e){let interim="";for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];const t=r[0].transcript.trim();const st=RS[i]||(RS[i]={sent:""});
+ if(r.isFinal){clearTimeout(RT);let rem=after(t,st.sent);if(rem===null){diag("النص اتعدّل بعد الإرسال الجزئي، تجاهلنا الباقي");rem=""}diag("نص نهائي: "+t);if(rem)send(rem);delete RS[i];$("live").textContent=""}
+ else{interim=t;clearTimeout(RT);RT=setTimeout(()=>flush(i,t),600)}}
+ if(interim)$("live").textContent="… "+interim}
+function flush(i,t){const st=RS[i];if(!st)return;const rem=after(t,st.sent);if(rem===null)return;if(rem.split(/\s+/).length>=3||rem.length>=8){diag("إرسال جزئي: "+rem);send(rem);st.sent=t}}
+function startRec(){RS={};if(!SR||!active||speaking)return;try{rec&&rec.abort()}catch(e){}
  rec=new SR();rec.lang=me().bcp;rec.continuous=true;rec.interimResults=true;
- rec.onresult=e=>{let interim="";for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal){const t=r[0].transcript.trim();diag("نص نهائي: "+t);if(t)send(t);$("live").textContent=""}else interim+=r[0].transcript}if(interim)$("live").textContent="… "+interim};
+ rec.onresult=handleRes;
  rec.onstart=()=>diag("المايك بدأ يسمع");rec.onaudiostart=()=>diag("المايك التقط صوت");rec.onspeechstart=()=>diag("سمعت كلام");rec.onerror=e=>{diag("خطأ تعرف: "+e.error);if(e.error==="not-allowed"||e.error==="service-not-allowed"){active=false;setSt("المايك مرفوض. اسمح بيه من إعدادات Chrome.","")}};
  rec.onend=()=>{if(active&&!speaking)setTimeout(startRec,250)};
  try{rec.start()}catch(e){}}
@@ -70,7 +78,7 @@ $("leave").onclick=()=>{active=false;try{rec&&rec.abort()}catch(e){}try{conn&&co
 $("create").onclick=createRoom;
 (function(){const ua=navigator.userAgent;const e=$("env");if(!SR||/FBAN|FBAV|Instagram|Messenger|WhatsApp|; wv\)|Line\//i.test(ua)){e.classList.remove("hide");e.innerHTML="⚠️ افتح اللينك في <b>Chrome</b> نفسه (مش من جوه ماسنجر أو واتساب أو إنستجرام)، وإلا المايك مش هيشتغل."}})();
 if(ROOM)joinRoom();
-window.__t={send,get conn(){return conn&&conn.open},get link(){return window.__link},setLang:i=>{sel.value=i}};
+window.__t={handleRes,RS:()=>RS,send,get conn(){return conn&&conn.open},get link(){return window.__link},setLang:i=>{sel.value=i}};
 
 function refreshV(){diag(arVoiceInfo())}
 if("speechSynthesis" in window){setTimeout(refreshV,800);speechSynthesis.addEventListener&&speechSynthesis.addEventListener("voiceschanged",refreshV)}
