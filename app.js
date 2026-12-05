@@ -5,7 +5,7 @@ function arVoiceInfo(){const v=speechSynthesis.getVoices();const ar=v.filter(x=>
 let _unl=false;function unlockTTS(){if(_unl||!("speechSynthesis" in window))return;_unl=true;try{const u=new SpeechSynthesisUtterance(" ");u.volume=0;speechSynthesis.speak(u);diag("فتحنا الصوت (unlock)")}catch(e){diag("unlock فشل")}}
 document.addEventListener("pointerdown",unlockTTS,{once:true});
 const $=id=>document.getElementById(id);
-const APPVER="1.59.0";
+const APPVER="1.64.0";
 const AR={code:"ar",bcp:"ar-EG"};
 const sel=$("lang");LANGS.forEach((l,i)=>{const o=document.createElement("option");o.value=i;o.textContent=l[2]+" "+l[1];sel.appendChild(o)});
 sel.value=localStorage.getItem("lang")||0;sel.onchange=()=>localStorage.setItem("lang",sel.value);
@@ -16,7 +16,17 @@ let running=false,turn="ar",rec=null,voices=[],emptyN=0,turns=0,startedAt=0;
 function loadVoices(){voices=speechSynthesis.getVoices();const s=$("ttsarvoice");const keep=s.value;s.innerHTML='<option value="">تلقائي</option>';voices.filter(v=>v.lang.startsWith("ar")).forEach(v=>{const o=document.createElement("option");o.value=v.name;o.textContent=v.name;s.appendChild(o)});s.value=keep}
 if("speechSynthesis" in window){loadVoices();speechSynthesis.onvoiceschanged=loadVoices}
 function setSt(t,c){$("st").textContent=t;$("dot").className="dot "+(c||"")}
-function add(kind,label,text,orig){const log=$("log");if(log.querySelector(".sub"))log.innerHTML="";const d=document.createElement("div");d.className="m "+kind;d.innerHTML="<small></small><div class='t' dir='auto'></div><div class='o' dir='auto'></div>";d.querySelector("small").textContent=label;d.querySelector(".t").textContent=text;d.querySelector(".o").textContent=orig||"";log.appendChild(d);log.scrollTop=log.scrollHeight}
+function add(kind,label,text,orig){const log=$("log");if(log.querySelector(".sub"))log.innerHTML="";const d=document.createElement("div");d.className="m "+kind;d.innerHTML="<small></small><div class='t' dir='auto'></div><div class='o' dir='auto'></div>";d.querySelector("small").textContent=label;d.querySelector(".t").textContent=text;d.querySelector(".o").textContent=orig||"";
+ const tEl=d.querySelector(".t");tEl.title="دوس على الجملة تنسخها";
+ tEl.style.cursor="pointer";
+ tEl.onclick=function(){try{navigator.clipboard.writeText(text).then(function(){tEl.style.outline="2px solid var(--acc)";setTimeout(function(){tEl.style.outline=""},700)},function(){})}catch(e){}};
+ const act=document.createElement("div");act.style.cssText="display:flex;gap:6px;margin-top:6px";
+ const st2=document.createElement("button");st2.className="sm";st2.textContent="⭐ احفظها";st2.style.cssText="flex:0 0 auto;padding:3px 8px;font-size:12px";
+ st2.onclick=function(){try{const a=JSON.parse(localStorage.getItem("myphr")||"[]");if(a.some(function(x){return x.a===text})){st2.textContent="محفوظة ✓";return}
+  a.unshift({a:text,b:LANGS[sel.value]?LANGS[sel.value][3]:"en-US"});localStorage.setItem("myphr",JSON.stringify(a.slice(0,20)));st2.textContent="اتحفظت ✓";
+  if(window.__renderMy)try{window.__renderMy()}catch(e){}}catch(e){}};
+ act.appendChild(st2);d.appendChild(act);
+ log.appendChild(d);log.scrollTop=log.scrollHeight}
 const TC=new Map();
 function okT(t){if(!t)throw new Error("empty");return t}
 async function gtx(text,from,to,client){const r=await fetch("https://translate.googleapis.com/translate_a/single?client="+client+"&dt=t&sl="+from+"&tl="+to+"&q="+encodeURIComponent(text));if(!r.ok)throw new Error("http");const j=await r.json();return okT(j[0].map(x=>x[0]).join(""))}
@@ -116,7 +126,7 @@ $("go").onclick=async()=>{
 /* ---------- 1.16.0 call phrases ---------- */
 const PHR=[["استنى لحظة من فضلك","One moment please"],["ممكن تعيد تاني؟","Could you repeat that?"],["اتكلم أبطأ لو سمحت","Please speak slower"],["ممكن تكتبها؟","Could you type it?"],["شكرًا","Thank you"]];
 (function(){const go=$("go");if(!go)return;const card=document.createElement("div");card.className="card";
- const t=document.createElement("div");t.style.cssText="font-size:14px;margin-bottom:8px;color:#dbe6ff";t.textContent="عبارات سريعة وقت المكالمة";card.appendChild(t);
+ const t=document.createElement("div");t.style.cssText="font-size:14px;margin-bottom:8px;color:var(--h2c)";t.textContent="عبارات سريعة وقت المكالمة";card.appendChild(t);
  const row=document.createElement("div");row.className="row";row.style.flexWrap="wrap";
  PHR.forEach(pr=>{const b=document.createElement("button");b.className="sm";b.style.flex="0 0 auto";b.textContent=pr[0];
   b.onclick=async()=>{unlockTTS();const l=LANGS[sel.value];add("me","عبارة سريعة",pr[1],pr[0]);setSt("بقول العبارة لصديقك…","sp");await speak(pr[1],l[3],parseFloat($("rate").value));setSt("جاهز","")};
@@ -169,7 +179,7 @@ function saveCall(){try{localStorage.setItem("lastCall",JSON.stringify({at:Date.
 (function(){const go=$("go");if(go)go.addEventListener("click",()=>{if(running)saveCall()});
  const saved=localStorage.getItem("lastCall");if(!saved)return;let o;try{o=JSON.parse(saved)}catch(e){return}
  if(!o||!o.txt)return;const d=document.createElement("div");d.className="card";d.style.borderColor="var(--line)";
- const t=document.createElement("div");t.style.cssText="font-size:13px;color:#dbe6ff;margin-bottom:8px";
+ const t=document.createElement("div");t.style.cssText="font-size:13px;color:var(--h2c);margin-bottom:8px";
  t.textContent="آخر مكالمة: "+new Date(o.at).toLocaleString("ar-EG")+" ("+o.txt.split("\n\n").length+" جملة)";d.appendChild(t);
  const r=document.createElement("div");r.className="row";const b=document.createElement("button");b.className="sm";b.textContent="⬇ نزّل نص آخر مكالمة";
  b.onclick=()=>{const bl=new Blob([o.txt],{type:"text/plain;charset=utf-8"});const a=document.createElement("a");a.href=URL.createObjectURL(bl);a.download="interp-last-call.txt";document.body.appendChild(a);a.click();a.remove()};
@@ -229,7 +239,7 @@ function connCheck(){const el=$("conn");if(!el)return;el.textContent="بفحص �
  const wrap=document.querySelector(".wrap");
  if(!wrap)return;
  const box=document.createElement("div");box.className="card";
- const tt=document.createElement("div");tt.style.cssText="font-size:14px;margin-bottom:8px;color:#dbe6ff";tt.textContent="قاموس الأسماء والمصطلحات (بتفضل زي ما هي)";box.appendChild(tt);
+ const tt=document.createElement("div");tt.style.cssText="font-size:14px;margin-bottom:8px;color:var(--h2c)";tt.textContent="قاموس الأسماء والمصطلحات (بتفضل زي ما هي)";box.appendChild(tt);
  const rowA=document.createElement("div");rowA.className="row";
  const inA=document.createElement("input");inA.placeholder="الاسم بالعربي";
  const inB=document.createElement("input");inB.placeholder="باللغة التانية";
@@ -258,7 +268,7 @@ function connCheck(){const el=$("conn");if(!el)return;el.textContent="بفحص �
 (function typedCall(){
  const go=$("go");if(!go)return;
  const box=document.createElement("div");box.className="card";box.id="typedBox";
- const t=document.createElement("div");t.style.cssText="font-size:14px;margin-bottom:8px;color:#dbe6ff";t.textContent="اكتب بدل ما تتكلم (لو الصوت مش واضح)";box.appendChild(t);
+ const t=document.createElement("div");t.style.cssText="font-size:14px;margin-bottom:8px;color:var(--h2c)";t.textContent="اكتب بدل ما تتكلم (لو الصوت مش واضح)";box.appendChild(t);
  const row=document.createElement("div");row.className="row";
  const inp=document.createElement("input");inp.id="typedIn";inp.placeholder="اكتب جملتك بالعربي…";inp.style.cssText="flex:1;min-width:0;padding:12px;border-radius:12px;background:#0d2145;color:var(--txt);border:1px solid var(--line);font-size:15px";
  const b=document.createElement("button");b.className="sm";b.id="typedSend";b.textContent="ترجم";b.style.flex="0 0 auto";
@@ -281,6 +291,26 @@ function connCheck(){const el=$("conn");if(!el)return;el.textContent="بفحص �
 })();
 
 
+/* ---------- 1.61 filter | 1.63 theme | 1.64 install ---------- */
+(function(){
+ const log=$("log");const card=log&&log.parentNode;
+ if(card){const f=document.createElement("input");f.id="logFilter";f.placeholder="دوّر على كلمة في المكالمة…";f.style.cssText="width:100%;margin-bottom:8px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font-size:13px";
+  f.oninput=function(){const q=f.value.trim();document.querySelectorAll("#log .m").forEach(function(m){const tx=m.textContent;m.style.display=(!q||tx.indexOf(q)>=0)?"":"none"})};
+  card.insertBefore(f,log)}
+ const th=document.createElement("button");th.className="sm";th.id="themeBtn";th.textContent=localStorage.getItem("theme")==="light"?"🌙 ليلي":"☀️ نهاري";
+ th.onclick=function(){const light=document.documentElement.getAttribute("data-theme")!=="light";
+  document.documentElement.setAttribute("data-theme",light?"light":"");localStorage.setItem("theme",light?"light":"dark");th.textContent=light?"🌙 ليلي":"☀️ نهاري"};
+ if(localStorage.getItem("theme")==="light")document.documentElement.setAttribute("data-theme","light");
+ const sty=document.createElement("style");sty.textContent=':root{--h2c:#dbe6ff}html[data-theme="light"]{--h2c:#3a4a6a;--bg:#f4f7ff;--card:#ffffff;--line:#cbd8f0;--txt:#0f1b33;--mut:#4a5a7a;--acc:#0f9d76}html[data-theme="light"] body{background:linear-gradient(180deg,#eef3ff,#dfe8fa);color:#0f1b33}html[data-theme="light"] select,html[data-theme="light"] input{background:#ffffff!important;color:#0f1b33!important;border-color:#cbd8f0!important}html[data-theme="light"] select option{background:#ffffff;color:#0f1b33}html[data-theme="light"] [style*="color:var(--h2c)"]{color:#3a4a6a!important}html[data-theme="light"] [style*="color:#9db2dc"]{color:#4a5a7a!important}html[data-theme="light"] [style*="color:#6fd3ff"]{color:#0b6f9c!important}html[data-theme="light"] .how{color:#3a4a6a}html[data-theme="light"] .m.me{background:#e6f7f1;border-color:#b7e6d6}html[data-theme="light"] .m.fr{background:#eaf0ff;border-color:#c3d3f5}html[data-theme="light"] .m small,html[data-theme="light"] .m .o{color:#5a6a88}html[data-theme="light"] .warn{background:#fff6e0;border-color:#e8c98a;color:#6b4a00}html[data-theme="light"] .card{box-shadow:0 1px 3px rgba(20,40,80,.08)}';
+ document.head.appendChild(sty);
+ const go2=$("go");if(go2&&go2.parentNode)go2.parentNode.insertBefore(th,go2);
+ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.__bip=e;
+  const c=document.createElement("div");c.className="card";c.id="instBox";
+  const t=document.createElement("div");t.style.cssText="font-size:13px;color:var(--h2c);margin-bottom:8px";t.textContent="ثبّت المترجم على الشاشة الرئيسية — يفتح زي التطبيق من غير متصفح";
+  const b=document.createElement("button");b.className="sm";b.id="instBtn";b.textContent="📲 ثبّت التطبيق";
+  b.onclick=async function(){try{window.__bip.prompt();const r=await window.__bip.userChoice;if(r&&r.outcome==="accepted"){c.style.display="none"}}catch(e){}};
+  c.appendChild(t);c.appendChild(b);const w=document.querySelector(".wrap");if(w)w.appendChild(c)});
+})();
 /* ---------- 1.56.0 battery | 1.57.0 slow repeat | 1.58.0 share phrases | 1.59.0 offline ---------- */
 (function(){
  const wrap=document.querySelector(".wrap");if(!wrap)return;
@@ -321,13 +351,13 @@ function connCheck(){const el=$("conn");if(!el)return;el.textContent="بفحص �
  function myPhr(){try{return JSON.parse(localStorage.getItem("myphr")||"[]")}catch(e){return[]}}
  const sbox=document.createElement("div");sbox.className="card";sbox.id="silentBox";
  const sh=document.createElement("div");sh.style.cssText="display:flex;gap:8px;align-items:center";
- const sl=document.createElement("div");sl.style.cssText="flex:1;font-size:14px;color:#dbe6ff";sl.textContent="وضع الصامت — الترجمة تظهر نص بس مش بتتنطق تلقائيًا (للمكان الهادي)";
+ const sl=document.createElement("div");sl.style.cssText="flex:1;font-size:14px;color:var(--h2c)";sl.textContent="وضع الصامت — الترجمة تظهر نص بس مش بتتنطق تلقائيًا (للمكان الهادي)";
  const sb=document.createElement("button");sb.className="sm";sb.id="silentBtn";sb.textContent=silentOn()?"مفعّل":"مقفول";
  sb.onclick=function(){const on=silentOn();localStorage.setItem("silent",on?"off":"on");sb.textContent=on?"مقفول":"مفعّل";sb.style.borderColor=on?"":"var(--acc)";try{updStats()}catch(e){}};
  if(silentOn())sb.style.borderColor="var(--acc)";
  sh.appendChild(sl);sh.appendChild(sb);sbox.appendChild(sh);go.parentNode.insertBefore(sbox,go);
  const pbox=document.createElement("div");pbox.className="card";pbox.id="myPhrBox";
- const pt=document.createElement("div");pt.style.cssText="font-size:14px;margin-bottom:8px;color:#dbe6ff";pt.textContent="عباراتي المحفوظة";pbox.appendChild(pt);
+ const pt=document.createElement("div");pt.style.cssText="font-size:14px;margin-bottom:8px;color:var(--h2c)";pt.textContent="عباراتي المحفوظة";pbox.appendChild(pt);
  const plist=document.createElement("div");plist.className="row";plist.style.cssText="flex-wrap:wrap;overflow:hidden";pbox.appendChild(plist);
  function renderMy(){plist.innerHTML="";const a=myPhr();if(!a.length){plist.textContent="مفيش عبارات محفوظة لسه — احفظ جملة من الكارت اللي فوق.";return}
   a.slice(0,8).forEach(function(p2){const b=document.createElement("button");b.className="sm";b.style.flex="0 0 auto";b.textContent=p2.a.slice(0,28);
@@ -345,7 +375,7 @@ function connCheck(){const el=$("conn");if(!el)return;el.textContent="بفحص �
  function hist2(){try{return JSON.parse(localStorage.getItem(HKEY)||"[]")}catch(e){return[]}}
  window.__saveHist=function(){try{const a=hist2();a.unshift({at:Date.now(),sum:callSummary(),txt:transcriptText()});localStorage.setItem(HKEY,JSON.stringify(a.slice(0,5)))}catch(e){}};
  const hbox=document.createElement("div");hbox.className="card";hbox.id="histBox";
- const ht=document.createElement("div");ht.style.cssText="font-size:14px;margin-bottom:8px;color:#dbe6ff";ht.textContent="آخر المكالمات";hbox.appendChild(ht);
+ const ht=document.createElement("div");ht.style.cssText="font-size:14px;margin-bottom:8px;color:var(--h2c)";ht.textContent="آخر المكالمات";hbox.appendChild(ht);
  const hlist=document.createElement("div");hlist.className="sub";hbox.appendChild(hlist);
  function renderH(){const a=hist2();if(!a.length){hlist.textContent="مفيش مكالمات محفوظة.";return}
   hlist.innerHTML="";a.forEach(function(x,i){const d=document.createElement("div");d.style.cssText="display:flex;gap:8px;align-items:center;margin:4px 0";
