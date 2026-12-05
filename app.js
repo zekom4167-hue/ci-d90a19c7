@@ -5,14 +5,14 @@ function arVoiceInfo(){const v=speechSynthesis.getVoices();const ar=v.filter(x=>
 let _unl=false;function unlockTTS(){if(_unl||!("speechSynthesis" in window))return;_unl=true;try{const u=new SpeechSynthesisUtterance(" ");u.volume=0;speechSynthesis.speak(u);diag("فتحنا الصوت (unlock)")}catch(e){diag("unlock فشل")}}
 document.addEventListener("pointerdown",unlockTTS,{once:true});
 const $=id=>document.getElementById(id);
-const APPVER="1.19.0";
+const APPVER="1.24.0";
 const AR={code:"ar",bcp:"ar-EG"};
 const sel=$("lang");LANGS.forEach((l,i)=>{const o=document.createElement("option");o.value=i;o.textContent=l[2]+" "+l[1];sel.appendChild(o)});
 sel.value=localStorage.getItem("lang")||0;sel.onchange=()=>localStorage.setItem("lang",sel.value);
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 const warn=$("warn");
 warn.innerHTML="تنبيه صريح: "+(SR?"":"<b>المتصفح ده مش بيدعم التعرف على الصوت. افتح الصفحة في Chrome على أندرويد.</b><br>")+"• لو ماسنجر مسمعش صوت الترجمة أو صوتك اتكتم، ده قيد من أندرويد على المايك (التطبيق اللي قدامك بياخد المايك) ولازم نجرب على موبايلك.<br>• الصفحة بتقف لو قفلت الشاشة أو خرجت منها، فسيبها مفتوحة.<br>• الترجمة بتتأخر ٢ إلى ٥ ثواني بعد كل جملة.";
-let running=false,turn="ar",rec=null,voices=[];
+let running=false,turn="ar",rec=null,voices=[],emptyN=0,turns=0,startedAt=0;
 function loadVoices(){voices=speechSynthesis.getVoices();const s=$("ttsarvoice");const keep=s.value;s.innerHTML='<option value="">تلقائي</option>';voices.filter(v=>v.lang.startsWith("ar")).forEach(v=>{const o=document.createElement("option");o.value=v.name;o.textContent=v.name;s.appendChild(o)});s.value=keep}
 if("speechSynthesis" in window){loadVoices();speechSynthesis.onvoiceschanged=loadVoices}
 function setSt(t,c){$("st").textContent=t;$("dot").className="dot "+(c||"")}
@@ -41,7 +41,7 @@ function speakOne(text,bcp){return new Promise(res=>{
 async function bestVoice(bcp){const vs=speechSynthesis.getVoices();const pref=localStorage.getItem("voice_"+String(bcp).toLowerCase().replace("_","-"));if(pref){const pv=vs.find(v=>v.name===pref);if(pv)return pv}const L=bcp.toLowerCase().replace("_","-");const p=L.slice(0,2);const c=vs.filter(v=>{const l=v.lang.toLowerCase().replace("_","-");return l===L||l.startsWith(p)});if(!c.length)return null;const sc=v=>{let x=0;const l=v.lang.toLowerCase().replace("_","-");if(l===L)x+=4;if(!v.localService)x+=3;if(/google|neural|natural|online|enhanced|premium/i.test(v.name))x+=3;return x};return c.sort((a,b)=>sc(b)-sc(a))[0]}
 function speak(text,bcp,rate){return new Promise(res=>{if(typeof muted!=="undefined"&&muted)return res();if(!("speechSynthesis" in window)){diag("المتصفح مفيهوش نطق");return res()}
  try{speechSynthesis.resume()}catch(e){}
- const u=new SpeechSynthesisUtterance(text);u.lang=bcp;u.rate=rate||1;u.volume=1;
+ const u=new SpeechSynthesisUtterance(text);u.lang=bcp;u.rate=rate||1;u.volume=parseFloat(localStorage.getItem("vol")||"1");
  const vs=speechSynthesis.getVoices();const v=bestVoice(bcp);if(v){u.voice=v}else{diag("مفيش صوت للغة "+bcp+" - بنستخدم الافتراضي")}
  let d=false;const f=()=>{if(!d){d=true;setTimeout(res,400)}};
  u.onstart=()=>diag("بدأ النطق ("+bcp+")");u.onend=()=>{diag("خلص النطق");f()};u.onerror=e=>{diag("خطأ نطق: "+(e.error||"?"));if(e.error==="not-allowed"){const w=document.getElementById("env");if(w){w.classList.remove("hide");w.style.display="block";w.innerHTML="🔇 المتصفح منع الصوت لأنك لسه ماضغطتش على الصفحة. <b>اضغط على أي زرار (مثلا جرّب الصوت)</b> وبعدها هيشتغل."}_unl=false;document.addEventListener("pointerdown",unlockTTS,{once:true})}f()};
@@ -54,7 +54,8 @@ function listen(bcp){return new Promise((res,rej)=>{
  rec.onstart=()=>diag("المايك بدأ");rec.onerror=e=>{diag("خطأ تعرف: "+e.error);if(e.error==="not-allowed"||e.error==="service-not-allowed"){fin=true;rej(new Error("mic"))}};
  rec.onend=()=>{if(!fin){fin=true;res(got.trim())}};
  try{rec.start()}catch(e){res("")}})}
-async function loop(){
+let lastLine=null;
+function updStats(){const el=$("stats");if(!el)return;const sec=startedAt?Math.floor((Date.now()-startedAt)/1000):0;const mm=String(Math.floor(sec/60)).padStart(2,"0"),ss=String(sec%60).padStart(2,"0");el.textContent="⏱ "+mm+":"+ss+" · "+turns+" جملة"}async function loop(){
  const L=()=>LANGS[sel.value];
  while(running){
   try{
@@ -62,12 +63,14 @@ async function loop(){
    setSt(isAr?"بسمعك… اتكلم عربي":"بسمع صديقك… ("+l[1]+")",isAr?"ar":"fr");
    const heard=await listen(isAr?AR.bcp:l[3]);
    if(!running)break;
-   if(!heard)continue;
+   if(!heard){emptyN++;if(emptyN>=2){turn="ar";emptyN=0;setSt("رجعنا لدورك — اتكلم عربي","ar")}continue}
+   emptyN=0;
+   if(!isAr&&/[\u0600-\u06FF]/.test(heard)&&!/[a-zA-Z]/.test(heard)){diag("سمعنا عربي وإحنا مستنيين صديقك — بنعتبره دورك")}
    setSt("بترجم…","sp");
    const t0=performance.now();
    const out=await translate(heard,isAr?AR.code:l[0],isAr?l[0]:AR.code);
    const ms=Math.round(performance.now()-t0);
-   add(isAr?"me":"fr",(isAr?"إنت قلت":"صديقك قال")+" · ⚡"+ms+" ms",out,heard);
+   turns++;lastLine={text:out,bcp:isAr?l[3]:AR.bcp};add(isAr?"me":"fr",(isAr?"إنت قلت":"صديقك قال")+" · ⚡"+ms+" ms",out,heard);updStats();
    setSt(isAr?"بقول الترجمة لصديقك…":"بقولك الترجمة…","sp");
    await speak(out,isAr?l[3]:AR.bcp,parseFloat($("rate").value));
    turn=isAr?"fr":"ar";
@@ -82,7 +85,7 @@ $("go").onclick=async()=>{
  if(!SR){alert("افتح الصفحة في Chrome على أندرويد");return}
  if(running){running=false;try{rec&&rec.abort()}catch(e){}speechSynthesis.cancel();setSt("وقفت","");return}
  try{const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});s.getTracks().forEach(t=>t.stop())}catch(e){setSt("المايك مرفوض","");return}
- running=true;turn="ar";$("go").textContent="إيقاف";$("go").classList.add("stop");
+ running=true;turn="ar";emptyN=0;turns=0;startedAt=Date.now();updStats();if(!window.__tick)window.__tick=setInterval(updStats,1000);$("go").textContent="إيقاف";$("go").classList.add("stop");
  try{if(navigator.wakeLock)await navigator.wakeLock.request("screen")}catch(e){}
  loop()};
 
@@ -113,6 +116,18 @@ function transcriptText(){return Array.from(document.querySelectorAll("#log .m")
  fill();sel.addEventListener("change",fill);if("speechSynthesis" in window)speechSynthesis.addEventListener("voiceschanged",fill);
  s2.onchange=()=>{const l=LANGS[sel.value];const pref=String(l[3]).toLowerCase().replace("_","-");if(s2.value)localStorage.setItem("voice_"+pref,s2.value);else localStorage.removeItem("voice_"+pref)};
  card.appendChild(wrap)})();
+
+
+/* ---------- 1.22.0 volume + 1.24.0 stats + 1.23.0 repeat ---------- */
+(function(){const cards=document.querySelectorAll(".card");const setCard=cards[1];if(setCard){const w=document.createElement("div");w.style.marginTop="10px";
+ const lb=document.createElement("label");lb.textContent="صوت الترجمة";w.appendChild(lb);
+ const v=document.createElement("select");v.id="vol";
+ [["0.6","واطي"],["0.85","متوسط"],["1","عالي"]].forEach(o=>{const op=document.createElement("option");op.value=o[0];op.textContent=o[1];v.appendChild(op)});
+ v.value=localStorage.getItem("vol")||"1";v.onchange=()=>localStorage.setItem("vol",v.value);w.appendChild(v);setCard.appendChild(w)}
+ const st=$("st");if(st&&st.parentNode){const s2=document.createElement("span");s2.id="stats";s2.style.cssText="margin-inline-start:auto;color:var(--mut);font-size:13px";s2.textContent="⏱ 00:00 · 0 جملة";st.parentNode.appendChild(s2)}
+ const go=$("go");if(go){const rb=document.createElement("button");rb.className="sm";rb.style.cssText="width:100%;margin-top:8px";rb.textContent="↺ أعيد آخر ترجمة";
+  rb.onclick=async()=>{if(!lastLine){rb.textContent="مفيش جملة لسه";setTimeout(()=>rb.textContent="↺ أعيد آخر ترجمة",1200);return}unlockTTS();await speak(lastLine.text,lastLine.bcp,parseFloat($("rate").value))};
+  go.parentNode.insertBefore(rb,go.nextSibling)}})();
 
 if("serviceWorker" in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js");
 if(location.search.includes("demo")){
