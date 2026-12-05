@@ -5,11 +5,13 @@ function arVoiceInfo(){const v=speechSynthesis.getVoices();const ar=v.filter(x=>
 let _unl=false;function unlockTTS(){if(_unl||!("speechSynthesis" in window))return;_unl=true;try{const u=new SpeechSynthesisUtterance(" ");u.volume=0;speechSynthesis.speak(u);diag("فتحنا الصوت (unlock)")}catch(e){diag("unlock فشل")}}
 document.addEventListener("pointerdown",unlockTTS,{once:true});
 const $=id=>document.getElementById(id);
-const APPVER="1.64.0";
+const APPVER="1.65.0";
 const AR={code:"ar",bcp:"ar-EG"};
 const sel=$("lang");LANGS.forEach((l,i)=>{const o=document.createElement("option");o.value=i;o.textContent=l[2]+" "+l[1];sel.appendChild(o)});
 sel.value=localStorage.getItem("lang")||0;sel.onchange=()=>localStorage.setItem("lang",sel.value);
-const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+function getSR(){return SR||window.__androidSRClass||window.SpeechRecognition||window.webkitSpeechRecognition||null}
+function autoOn(){try{return localStorage.getItem("autocall")==="on"}catch(e){return false}}
 const warn=$("warn");
 warn.innerHTML="تنبيه صريح: "+(SR?"":"<b>المتصفح ده مش بيدعم التعرف على الصوت. افتح الصفحة في Chrome على أندرويد.</b><br>")+"• لو ماسنجر مسمعش صوت الترجمة أو صوتك اتكتم، ده قيد من أندرويد على المايك (التطبيق اللي قدامك بياخد المايك) ولازم نجرب على موبايلك.<br>• الصفحة بتقف لو قفلت الشاشة أو خرجت منها، فسيبها مفتوحة.<br>• الترجمة بتتأخر ٢ إلى ٥ ثواني بعد كل جملة.";
 let running=false,turn="ar",rec=null,voices=[],emptyN=0,turns=0,startedAt=0;
@@ -63,7 +65,7 @@ function speak(text,bcp,rate){return new Promise(res=>{if(typeof muted!=="undefi
  setTimeout(()=>{if(!d)diag("النطق ماخلصش في الوقت - ممكن مفيش صوت متسطب أو الصوت واطي");f()},Math.min(25000,4000+text.length*180));
  if(speechSynthesis.speaking||speechSynthesis.pending){speechSynthesis.cancel();setTimeout(()=>speechSynthesis.speak(u),120)}else speechSynthesis.speak(u)})}
 function listen(bcp){return new Promise((res,rej)=>{
- rec=new SR();rec.lang=bcp;rec.interimResults=false;rec.maxAlternatives=1;rec.continuous=false;
+ rec=new (getSR())();rec.lang=bcp;rec.interimResults=false;rec.maxAlternatives=1;rec.continuous=false;
  let got="",fin=false;
  rec.onresult=e=>{if(window.__speaking){diag("سمعنا صوتنا وإحنا بنتكلم — اتجاهلنا");return}got=e.results[0][0].transcript};
  rec.onstart=()=>diag("المايك بدأ");rec.onerror=e=>{diag("خطأ تعرف: "+e.error);if(e.error==="not-allowed"||e.error==="service-not-allowed"){fin=true;rej(new Error("mic"))}};
@@ -75,16 +77,17 @@ function updStats(){const el=$("stats");if(!el)return;const sec=startedAt?Math.f
  const L=()=>LANGS[sel.value];
  while(running){
   try{
-   const isAr=turn==="ar";const l=L();
+   let isAr=turn==="ar";const l=L();
    setSt(isAr?"بسمعك… اتكلم عربي":"بسمع صديقك… ("+l[1]+")",isAr?"ar":"fr");
-   const heard=await listen(isAr?AR.bcp:l[3]);
+   const heard=await listen(autoOn()?(isAr?AR.bcp:"en-US"):(isAr?AR.bcp:l[3]));
    if(!running)break;
    if(!heard){emptyN++;if(emptyN>=2){turn="ar";emptyN=0;setSt("رجعنا لدورك — اتكلم عربي","ar")}continue}
    emptyN=0;
+   if(autoOn()){const arHear=/[\u0600-\u06FF]/.test(heard);if(arHear!==isAr){isAr=arHear;turn=isAr?"ar":"fr"}}
    if(!isAr&&/[\u0600-\u06FF]/.test(heard)&&!/[a-zA-Z]/.test(heard)){diag("سمعنا عربي وإحنا مستنيين صديقك — بنعتبره دورك")}
    setSt("بترجم…","sp");
    const t0=performance.now();
-   const fromC=isAr?AR.code:l[0],toC=isAr?l[0]:AR.code,bcpT=isAr?l[3]:AR.bcp;
+   const fromC=isAr?AR.code:(autoOn()?"en":l[0]),toC=isAr?(autoOn()?"en":l[0]):AR.code,bcpT=isAr?(autoOn()?"en-US":l[3]):AR.bcp;
    const parts=(heard.length>90)?chunks(heard):[heard];
    let lastOut="",firstMs=0;
    for(let i=0;i<parts.length;i++){
@@ -111,7 +114,7 @@ function updStats(){const el=$("stats");if(!el)return;const sec=startedAt?Math.f
 }
 $("skip").onclick=()=>{if(!running)return;turn=turn==="ar"?"fr":"ar";try{rec&&rec.abort()}catch(e){}speechSynthesis.cancel()};
 $("go").onclick=async()=>{
- if(!SR){alert("افتح الصفحة في Chrome على أندرويد");return}
+ if(!getSR()){alert("افتح الصفحة في Chrome على أندرويد");return}
  if(!navigator.onLine){setSt("مفيش نت — الترجمة محتاجة اتصال","");return}
  if(running){running=false;try{rec&&rec.abort()}catch(e){}speechSynthesis.cancel();
   const sec=startedAt?Math.floor((Date.now()-startedAt)/1000):0;const mm=Math.floor(sec/60),ss2=String(sec%60).padStart(2,"0");
@@ -356,6 +359,21 @@ function connCheck(){const el=$("conn");if(!el)return;el.textContent="بفحص �
  sb.onclick=function(){const on=silentOn();localStorage.setItem("silent",on?"off":"on");sb.textContent=on?"مقفول":"مفعّل";sb.style.borderColor=on?"":"var(--acc)";try{updStats()}catch(e){}};
  if(silentOn())sb.style.borderColor="var(--acc)";
  sh.appendChild(sl);sh.appendChild(sb);sbox.appendChild(sh);go.parentNode.insertBefore(sbox,go);
+ const cbox=document.createElement("div");cbox.className="card";cbox.id="callBox";
+ const ch=document.createElement("div");ch.style.cssText="display:flex;gap:8px;align-items:center;margin-bottom:6px";
+ const cl=document.createElement("div");cl.style.cssText="flex:1;font-size:14px;font-weight:700;color:var(--h2c)";cl.textContent="🎧 وضع المكالمة (سبيكر)";
+ const cb=document.createElement("button");cb.className="sm";cb.id="callModeBtn";cb.textContent=autoOn()?"مفعّل":"مقفول";
+ cb.onclick=function(){const on=autoOn();localStorage.setItem("autocall",on?"off":"on");cb.textContent=on?"مقفول":"مفعّل";cb.style.borderColor=on?"":"var(--acc)";
+  const w=document.getElementById("spkNote");if(w)w.style.display=on?"block":"none"};
+ if(autoOn())cb.style.borderColor="var(--acc)";
+ ch.appendChild(cl);ch.appendChild(cb);cbox.appendChild(ch);
+ const cd=document.createElement("div");cd.style.cssText="font-size:12.5px;line-height:1.7;color:var(--mut)";
+ cd.textContent="بيسمع من مايك الموبايل، يكتشف عربي/إنجليزي ويقلب الاتجاه لوحده. حط الموبايل على سبيكر — التطبيق مش بيقرا صوت مكالمة ماسنجر نفسها (أندرويد بيمنع ده).";
+ cbox.appendChild(cd);
+ const note=document.createElement("div");note.id="spkNote";note.className="warn";note.style.cssText="margin-top:8px;display:"+(autoOn()?"block":"none");
+ note.textContent="🔊 لازم السبيكر شغال: المكالمة على ماسنجر/واتساب، والموبايل على سبيكر، والتطبيق يسمع من المايك ويترجم بصوت عالي.";
+ cbox.appendChild(note);
+ go.parentNode.insertBefore(cbox,go);
  const pbox=document.createElement("div");pbox.className="card";pbox.id="myPhrBox";
  const pt=document.createElement("div");pt.style.cssText="font-size:14px;margin-bottom:8px;color:var(--h2c)";pt.textContent="عباراتي المحفوظة";pbox.appendChild(pt);
  const plist=document.createElement("div");plist.className="row";plist.style.cssText="flex-wrap:wrap;overflow:hidden";pbox.appendChild(plist);
