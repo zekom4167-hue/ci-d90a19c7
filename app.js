@@ -5,7 +5,7 @@ function arVoiceInfo(){const v=speechSynthesis.getVoices();const ar=v.filter(x=>
 let _unl=false;function unlockTTS(){if(_unl||!("speechSynthesis" in window))return;_unl=true;try{const u=new SpeechSynthesisUtterance(" ");u.volume=0;speechSynthesis.speak(u);diag("فتحنا الصوت (unlock)")}catch(e){diag("unlock فشل")}}
 document.addEventListener("pointerdown",unlockTTS,{once:true});
 const $=id=>document.getElementById(id);
-const APPVER="1.44.0";
+const APPVER="1.59.0";
 const AR={code:"ar",bcp:"ar-EG"};
 const sel=$("lang");LANGS.forEach((l,i)=>{const o=document.createElement("option");o.value=i;o.textContent=l[2]+" "+l[1];sel.appendChild(o)});
 sel.value=localStorage.getItem("lang")||0;sel.onchange=()=>localStorage.setItem("lang",sel.value);
@@ -60,7 +60,8 @@ function listen(bcp){return new Promise((res,rej)=>{
  rec.onend=()=>{if(!fin){fin=true;res(got.trim())}};
  try{rec.start()}catch(e){res("")}})}
 let lastLine=null;
-function updStats(){const el=$("stats");if(!el)return;const sec=startedAt?Math.floor((Date.now()-startedAt)/1000):0;const mm=String(Math.floor(sec/60)).padStart(2,"0"),ss=String(sec%60).padStart(2,"0");el.textContent="⏱ "+mm+":"+ss+" · "+turns+" جملة"}async function loop(){
+function updStats(){const el=$("stats");if(!el)return;const sec=startedAt?Math.floor((Date.now()-startedAt)/1000):0;const mm=String(Math.floor(sec/60)).padStart(2,"0"),ss=String(sec%60).padStart(2,"0");el.textContent="⏱ "+mm+":"+ss+" · "+turns+" جملة"+(silentOn()?" · صامت":"");
+ if(running&&startedAt){const mn=sec/60;const k=mn>=30?30:mn>=10?10:0;if(k&&localStorage.getItem("dur"+k)!=="1"){localStorage.setItem("dur"+k,"1");try{setSt("المكالمة بقالها "+k+" دقيقة — لسه مكملين؟","")}catch(e){}}}}async function loop(){
  const L=()=>LANGS[sel.value];
  while(running){
   try{
@@ -85,25 +86,29 @@ function updStats(){const el=$("stats");if(!el)return;const sec=startedAt?Math.f
      const lab=(isAr?"إنت قلت":"صديقك قال")+(parts.length>1?(" ("+(i+1)+"/"+parts.length+")"):"")+" · ⚡"+firstMs+" ms";
      add(isAr?"me":"fr",lab,out,parts[i]);
      quality(parts[i],out,fromC,toC,lab);
-     if(parts.length>1){setSt(isAr?"بقول الترجمة لصديقك…":"بقولك الترجمة…","sp");await speak(out,bcpT,parseFloat($("rate").value))}
+     if(parts.length>1){setSt(isAr?"بقول الترجمة لصديقك…":"بقولك الترجمة…","sp");if(!silentOn())await speak(out,bcpT,parseFloat($("rate").value))}
    }
-   updStats();
+   updStats();if(turns%5===0)saveCall();
    setSt(isAr?"بقول الترجمة لصديقك…":"بقولك الترجمة…","sp");
-   if(parts.length===1)await speak(lastOut,bcpT,parseFloat($("rate").value));
-   turn=isAr?"fr":"ar";if(localStorage.getItem("hap")==="on"&&navigator.vibrate){try{navigator.vibrate(30)}catch(e){}}
+   if(parts.length===1&&!silentOn())await speak(lastOut,bcpT,parseFloat($("rate").value));
+   turn=isAr?"fr":"ar";if(window.__cue){try{window.__cue()}catch(e){}}if(localStorage.getItem("hap")==="on"&&navigator.vibrate){try{navigator.vibrate(30)}catch(e){}}
   }catch(e){
    if(e.message==="mic"){setSt("المايك مرفوض. اسمح بالمايك من إعدادات المتصفح.","");running=false;break}
    if(e.message==="mic"){setSt("المايك وقف — بحاول أرجع…","sp");await new Promise(r=>setTimeout(r,1200));continue}
    setSt("مشكلة اتصال، بحاول تاني…","sp");await new Promise(r=>setTimeout(r,1500))}
  }
- focusMode(false);$("go").textContent="ابدأ الترجمة";$("go").classList.remove("stop")
+ if(window.__saveHist&&turns>0){try{window.__saveHist();window.__renderH&&window.__renderH()}catch(e){}}focusMode(false);$("go").textContent="ابدأ الترجمة";$("go").classList.remove("stop")
 }
 $("skip").onclick=()=>{if(!running)return;turn=turn==="ar"?"fr":"ar";try{rec&&rec.abort()}catch(e){}speechSynthesis.cancel()};
 $("go").onclick=async()=>{
  if(!SR){alert("افتح الصفحة في Chrome على أندرويد");return}
- if(running){running=false;try{rec&&rec.abort()}catch(e){}speechSynthesis.cancel();setSt("وقفت","");return}
+ if(!navigator.onLine){setSt("مفيش نت — الترجمة محتاجة اتصال","");return}
+ if(running){running=false;try{rec&&rec.abort()}catch(e){}speechSynthesis.cancel();
+  const sec=startedAt?Math.floor((Date.now()-startedAt)/1000):0;const mm=Math.floor(sec/60),ss2=String(sec%60).padStart(2,"0");
+  const o=window.__qOk||0,w=window.__qWn||0;
+  setSt("خلصت — "+turns+" جملة في "+mm+":"+ss2+(o||w?(" · "+o+" ✓ و"+w+" ⚠"):""),"");return}
  try{const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});s.getTracks().forEach(t=>t.stop())}catch(e){setSt("المايك مرفوض","");return}
- running=true;focusMode(true);turn="ar";emptyN=0;turns=0;startedAt=Date.now();updStats();if(!window.__tick)window.__tick=setInterval(updStats,1000);$("go").textContent="إيقاف";$("go").classList.add("stop");
+ running=true;focusMode(true);turn="ar";emptyN=0;turns=0;startedAt=Date.now();window.__qOk=0;window.__qWn=0;["10","30"].forEach(k=>localStorage.removeItem("dur"+k));updStats();if(!window.__tick)window.__tick=setInterval(updStats,1000);$("go").textContent="إيقاف";$("go").classList.add("stop");
  try{if(navigator.wakeLock){window.__wl=await navigator.wakeLock.request("screen")}}catch(e){}
  document.addEventListener("visibilitychange",async()=>{if(document.visibilityState==="visible"&&running&&navigator.wakeLock){try{window.__wl=await navigator.wakeLock.request("screen")}catch(e){}}});
  loop()};
@@ -153,12 +158,13 @@ function transcriptText(){return Array.from(document.querySelectorAll("#log .m")
 function toks(x){return String(x).toLowerCase().replace(/[^\w\u0600-\u06FF ]/g," ").split(/\s+/).filter(Boolean)}
 function overlap(a,b){const A=new Set(toks(a)),B=new Set(toks(b));if(!A.size||!B.size)return 0;let h=0;A.forEach(w=>{if(B.has(w))h++});return h/Math.max(A.size,B.size)}
 function quality(src,out,from,to,label){try{
- gtx(src,from,to,"dict-chrome-ex").then(alt=>{const sc=Math.round(overlap(out,alt)*100);
+ gtx(src,from,to,"dict-chrome-ex").then(alt=>{const sc=Math.round(overlap(out,alt)*100);try{if(sc>=60)window.__qOk=(window.__qOk||0)+1;else window.__qWn=(window.__qWn||0)+1}catch(e){}
   const msgs=document.querySelectorAll("#log .m");const m=msgs[msgs.length-1];if(!m)return;
   const sm=m.querySelector("small");if(!sm)return;
   sm.textContent=label+(sc>=60?" · ✓ دقيق":" · ⚠️ راجع المعنى");sm.title="اتفاق المحركين: "+sc+"%"}).catch(()=>{})}catch(e){}}
 
 /* ---------- 1.29.0 save & resume last call ---------- */
+function silentOn(){return localStorage.getItem("silent")==="on"}
 function saveCall(){try{localStorage.setItem("lastCall",JSON.stringify({at:Date.now(),txt:transcriptText(),lang:sel.value}))}catch(e){}}
 (function(){const go=$("go");if(go)go.addEventListener("click",()=>{if(running)saveCall()});
  const saved=localStorage.getItem("lastCall");if(!saved)return;let o;try{o=JSON.parse(saved)}catch(e){return}
@@ -167,7 +173,13 @@ function saveCall(){try{localStorage.setItem("lastCall",JSON.stringify({at:Date.
  t.textContent="آخر مكالمة: "+new Date(o.at).toLocaleString("ar-EG")+" ("+o.txt.split("\n\n").length+" جملة)";d.appendChild(t);
  const r=document.createElement("div");r.className="row";const b=document.createElement("button");b.className="sm";b.textContent="⬇ نزّل نص آخر مكالمة";
  b.onclick=()=>{const bl=new Blob([o.txt],{type:"text/plain;charset=utf-8"});const a=document.createElement("a");a.href=URL.createObjectURL(bl);a.download="interp-last-call.txt";document.body.appendChild(a);a.click();a.remove()};
- r.appendChild(b);d.appendChild(r);const wrap=document.querySelector(".wrap");wrap.insertBefore(d,wrap.children[3])})();
+ const b2=document.createElement("button");b2.className="sm";b2.textContent="↩ افتحها في الشاشة";b2.id="resumeBtn";
+ b2.onclick=function(){const log=$("log");if(!log)return;log.innerHTML="";o.txt.split("\n\n").forEach(function(line){if(!line.trim())return;
+   const rows=line.split("\n");const head=rows[0];const org=rows.slice(1).join(" ").replace(/^\(الأصل:\s*/,"").replace(/\)$/,"");
+   const k=head.indexOf(":");const who=k>0?head.slice(0,k).trim():"";const tx=k>0?head.slice(k+1).trim():head;
+   const kind=/إنت|عبارة/.test(who)?"me":"fr";add(kind,who||"جملة",tx,org)});
+  setSt("فتحنا آخر مكالمة — "+o.txt.split("\n\n").length+" جملة","")};
+ r.appendChild(b2);d.appendChild(r);const wrap=document.querySelector(".wrap");wrap.insertBefore(d,wrap.children[3])})();
 
 
 /* ---------- 1.30.0 focus mode ---------- */
@@ -266,6 +278,82 @@ function connCheck(){const el=$("conn");if(!el)return;el.textContent="بفحص �
  const sh=document.createElement("button");sh.className="sm";sh.textContent="↗ شارك نص المكالمة";
  sh.onclick=async()=>{const txt=transcriptText();if(!txt)return;try{if(navigator.share){await navigator.share({text:txt})}else{await navigator.clipboard.writeText(txt);sh.textContent="اتنسخت ✓";setTimeout(()=>sh.textContent="↗ شارك نص المكالمة",1200)}}catch(e){}};
  box.appendChild(sh);
+})();
+
+
+/* ---------- 1.56.0 battery | 1.57.0 slow repeat | 1.58.0 share phrases | 1.59.0 offline ---------- */
+(function(){
+ const wrap=document.querySelector(".wrap");if(!wrap)return;
+ const bar=document.createElement("div");bar.id="netBar";bar.style.cssText="display:none;padding:8px 12px;border-radius:12px;margin:8px 0;font-size:13px;background:#5a1f1f;color:#ffd7d7";
+ wrap.insertBefore(bar,wrap.firstChild);
+ function net(){const off=!navigator.onLine;bar.style.display=off?"block":"none";if(off)bar.textContent="مفيش نت — الترجمة محتاجة اتصال بالإنترنت"}
+ window.addEventListener("online",net);window.addEventListener("offline",net);net();
+ window.__netOff=function(){return !navigator.onLine};
+ const go=$("go");
+ const row=document.createElement("div");row.className="row";row.style.marginTop="8px";
+ const slow=document.createElement("button");slow.className="sm";slow.id="slowBtn";slow.textContent="🐢 اسمعها ببطء";
+ slow.onclick=async function(){if(typeof lastLine==="undefined"||!lastLine){setSt("مفيش جملة لسه","");return}
+  setSt("بنطقها ببطء…","sp");try{await speak(lastLine.text,lastLine.bcp,0.7)}catch(e){}setSt("جاهز","")};
+ row.appendChild(slow);
+ const shp=document.createElement("button");shp.className="sm";shp.id="sharePhr";shp.textContent="↗ شارك العبارات";
+ shp.onclick=async function(){let a=[];try{a=JSON.parse(localStorage.getItem("myphr")||"[]")}catch(e){}
+  if(!a.length){setSt("مفيش عبارات محفوظة","");return}
+  const txt=a.map(function(x){return "• "+x.a}).join("\n");
+  try{if(navigator.share){await navigator.share({title:"عباراتي",text:txt});return}}catch(e){}
+  try{await navigator.clipboard.writeText(txt);setSt("اتنسخت العبارات — الصقها في أي مكان","")}catch(e){setSt("مش قادر أنسخ هنا","")}};
+ row.appendChild(shp);
+ if(go&&go.parentNode)go.parentNode.insertBefore(row,go.nextSibling);
+ if(navigator.getBattery)navigator.getBattery().then(function(b){
+  function chk(){if(b.level<=0.15&&!b.charging){bar.style.display="block";bar.style.background="#5a3d1f";bar.style.color="#ffe9c7";bar.textContent="البطارية "+Math.round(b.level*100)+"% — اشحن قبل مكالمة طويلة"}else if(navigator.onLine){net()}}
+  b.addEventListener("levelchange",chk);b.addEventListener("chargingchange",chk);chk()}).catch(function(){});
+})();
+/* ---------- 1.45.0 saved phrases | 1.46.0 call history | 1.48.0 lang chips | 1.49.0 turn cue ---------- */
+(function(){
+ const go=$("go");if(!go)return;
+ const chips=document.createElement("div");chips.className="row";chips.style.cssText="margin-bottom:10px;flex-wrap:wrap;overflow:hidden";
+ [0,1,4,5,11,24].forEach(function(i){const l=LANGS[i];if(!l)return;const b=document.createElement("button");b.className="sm";b.style.flex="0 0 auto";b.textContent=l[2]+" "+l[1].slice(0,10);
+  b.onclick=function(){sel.value=i;localStorage.setItem("lang",i);chips.querySelectorAll("button").forEach(function(x){x.style.borderColor=""});b.style.borderColor="var(--acc)"};
+  if(String(sel.value)===String(i))b.style.borderColor="var(--acc)";chips.appendChild(b)});
+ const bar=$("lang");if(bar&&bar.parentNode)bar.parentNode.insertBefore(chips,bar);
+ const cue=document.createElement("div");cue.id="cue";cue.style.cssText="text-align:center;font-size:16px;font-weight:700;padding:8px;border-radius:14px;margin:0 0 10px;background:#0f3a46;color:var(--acc)";cue.textContent="🎤 دورك — اتكلم عربي";
+ const stEl=$("st");if(stEl&&stEl.parentNode)stEl.parentNode.parentNode.insertBefore(cue,stEl.parentNode);
+ window.__cue=function(){if(!cue)return;const yours=(typeof turn!=="undefined"&&turn==="ar");cue.textContent=yours?"🎤 دورك — اتكلم عربي":"👂 دور صديقك — اسمع";cue.style.background=yours?"#0f3a46":"#1a2c63";cue.style.color=yours?"var(--acc)":"var(--acc2)"};
+ function myPhr(){try{return JSON.parse(localStorage.getItem("myphr")||"[]")}catch(e){return[]}}
+ const sbox=document.createElement("div");sbox.className="card";sbox.id="silentBox";
+ const sh=document.createElement("div");sh.style.cssText="display:flex;gap:8px;align-items:center";
+ const sl=document.createElement("div");sl.style.cssText="flex:1;font-size:14px;color:#dbe6ff";sl.textContent="وضع الصامت — الترجمة تظهر نص بس مش بتتنطق تلقائيًا (للمكان الهادي)";
+ const sb=document.createElement("button");sb.className="sm";sb.id="silentBtn";sb.textContent=silentOn()?"مفعّل":"مقفول";
+ sb.onclick=function(){const on=silentOn();localStorage.setItem("silent",on?"off":"on");sb.textContent=on?"مقفول":"مفعّل";sb.style.borderColor=on?"":"var(--acc)";try{updStats()}catch(e){}};
+ if(silentOn())sb.style.borderColor="var(--acc)";
+ sh.appendChild(sl);sh.appendChild(sb);sbox.appendChild(sh);go.parentNode.insertBefore(sbox,go);
+ const pbox=document.createElement("div");pbox.className="card";pbox.id="myPhrBox";
+ const pt=document.createElement("div");pt.style.cssText="font-size:14px;margin-bottom:8px;color:#dbe6ff";pt.textContent="عباراتي المحفوظة";pbox.appendChild(pt);
+ const plist=document.createElement("div");plist.className="row";plist.style.cssText="flex-wrap:wrap;overflow:hidden";pbox.appendChild(plist);
+ function renderMy(){plist.innerHTML="";const a=myPhr();if(!a.length){plist.textContent="مفيش عبارات محفوظة لسه — احفظ جملة من الكارت اللي فوق.";return}
+  a.slice(0,8).forEach(function(p2){const b=document.createElement("button");b.className="sm";b.style.flex="0 0 auto";b.textContent=p2.a.slice(0,28);
+   b.onclick=async function(){add("me","عبارة محفوظة",p2.a,"");setSt("بقول العبارة…","sp");await speak(p2.a,p2.b||LANGS[sel.value][3],parseFloat($("rate").value));setSt("جاهز","")};
+   const x=document.createElement("button");x.className="sm";x.textContent="×";x.title="امسح العبارة";x.style.cssText="flex:0 0 auto;padding:4px 9px;opacity:.7";
+   x.onclick=function(ev){ev.stopPropagation();const a2=myPhr().filter(function(y){return y.a!==p2.a});localStorage.setItem("myphr",JSON.stringify(a2));renderMy()};
+   const wrap=document.createElement("span");wrap.style.cssText="display:inline-flex;gap:2px;align-items:center";wrap.appendChild(b);wrap.appendChild(x);plist.appendChild(wrap)})}
+ const exp=document.createElement("button");exp.className="sm";exp.id="expPhr";exp.textContent="⬇ نزّل العبارات";exp.style.marginTop="8px";
+ exp.onclick=function(){const a=myPhr();if(!a.length)return;const txt=a.map(function(x){return x.a}).join("\n");
+  const bl=new Blob([txt],{type:"text/plain;charset=utf-8"});const u=document.createElement("a");u.href=URL.createObjectURL(bl);u.download="interp-phrases.txt";document.body.appendChild(u);u.click();u.remove()};
+ pbox.appendChild(exp);
+ renderMy();go.parentNode.insertBefore(pbox,go);
+ window.__renderMy=renderMy;
+ const HKEY="callHist";
+ function hist2(){try{return JSON.parse(localStorage.getItem(HKEY)||"[]")}catch(e){return[]}}
+ window.__saveHist=function(){try{const a=hist2();a.unshift({at:Date.now(),sum:callSummary(),txt:transcriptText()});localStorage.setItem(HKEY,JSON.stringify(a.slice(0,5)))}catch(e){}};
+ const hbox=document.createElement("div");hbox.className="card";hbox.id="histBox";
+ const ht=document.createElement("div");ht.style.cssText="font-size:14px;margin-bottom:8px;color:#dbe6ff";ht.textContent="آخر المكالمات";hbox.appendChild(ht);
+ const hlist=document.createElement("div");hlist.className="sub";hbox.appendChild(hlist);
+ function renderH(){const a=hist2();if(!a.length){hlist.textContent="مفيش مكالمات محفوظة.";return}
+  hlist.innerHTML="";a.forEach(function(x,i){const d=document.createElement("div");d.style.cssText="display:flex;gap:8px;align-items:center;margin:4px 0";
+   const s2=document.createElement("span");s2.textContent=new Date(x.at).toLocaleString("ar-EG")+" · "+x.sum;s2.style.flex="1";
+   const b=document.createElement("button");b.className="sm";b.textContent="نزّل";b.onclick=function(){const bl=new Blob([x.txt],{type:"text/plain;charset=utf-8"});const u=document.createElement("a");u.href=URL.createObjectURL(bl);u.download="interp-call-"+i+".txt";document.body.appendChild(u);u.click();u.remove()};
+   d.appendChild(s2);d.appendChild(b);hlist.appendChild(d)})}
+ renderH();go.parentNode.insertBefore(hbox,go.nextSibling);
+ window.__renderH=renderH;
 })();
 
 if("serviceWorker" in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js");
