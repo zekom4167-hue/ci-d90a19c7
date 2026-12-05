@@ -5,6 +5,7 @@ function arVoiceInfo(){const v=speechSynthesis.getVoices();const ar=v.filter(x=>
 let _unl=false;function unlockTTS(){if(_unl||!("speechSynthesis" in window))return;_unl=true;try{const u=new SpeechSynthesisUtterance(" ");u.volume=0;speechSynthesis.speak(u);diag("فتحنا الصوت (unlock)")}catch(e){diag("unlock فشل")}}
 document.addEventListener("pointerdown",unlockTTS,{once:true});
 const $=id=>document.getElementById(id);
+const APPVER="1.19.0";
 const AR={code:"ar",bcp:"ar-EG"};
 const sel=$("lang");LANGS.forEach((l,i)=>{const o=document.createElement("option");o.value=i;o.textContent=l[2]+" "+l[1];sel.appendChild(o)});
 sel.value=localStorage.getItem("lang")||0;sel.onchange=()=>localStorage.setItem("lang",sel.value);
@@ -24,7 +25,8 @@ function firstOk(ps){return new Promise((res,rej)=>{let n=ps.length,e;ps.forEach
 async function translate(text,from,to){
  if(from===to)return text;const k=from+">"+to+":"+text;if(TC.has(k)){diag("ترجمة من الكاش");return TC.get(k)}
  const t0=performance.now();
- const out=await firstOk([gtx(text,from,to,"gtx"),gtx(text,from,to,"dict-chrome-ex"),new Promise((r,j)=>setTimeout(()=>mym(text,from,to).then(r,j),700))]);
+ let out=await firstOk([gtx(text,from,to,"gtx"),gtx(text,from,to,"dict-chrome-ex"),new Promise((r,j)=>setTimeout(()=>mym(text,from,to).then(r,j),700))]);
+ if(out&&out.trim().toLowerCase()===text.trim().toLowerCase()&&/[a-zA-Z\u0600-\u06FF]/.test(text)){try{const alt=await mym(text,from,to);if(alt&&alt.trim().toLowerCase()!==text.trim().toLowerCase()){out=alt;diag("الترجمة طلعت زي الأصل - جرّبنا MyMemory")}}catch(e){}}
  diag("ترجمة خلصت في "+Math.round(performance.now()-t0)+" مللي");TC.set(k,out);if(TC.size>200)TC.delete(TC.keys().next().value);return out}
 function chunks(t){const parts=t.match(/[^.!?؟،,;؛。]+[.!?؟،,;؛。]*/g)||[t];const out=[];let cur="";for(const p of parts){cur+=p;if(cur.trim().split(/\s+/).length>=4||/[.!?؟。]\s*$/.test(cur)){out.push(cur.trim());cur=""}}if(cur.trim()){if(out.length&&cur.trim().split(/\s+/).length<3)out[out.length-1]+=" "+cur.trim();else out.push(cur.trim())}return out.filter(Boolean)}
 const SPOKEN=[];let lastSpeakEnd=0;
@@ -36,7 +38,7 @@ function speakOne(text,bcp){return new Promise(res=>{
  u.onstart=()=>diag("بدأ النطق ("+bcp+(v?" - "+v.name:"")+")");u.onend=()=>f();u.onerror=e=>{diag("خطأ نطق: "+(e.error||"?"));if(e.error==="not-allowed"){const w=document.getElementById("env");if(w){w.classList.remove("hide");w.style.display="block";w.innerHTML="🔇 المتصفح منع الصوت لأنك لسه ماضغطتش على الصفحة. <b>اضغط على أي زرار (مثلا جرّب الصوت)</b> وبعدها هيشتغل."}_unl=false;document.addEventListener("pointerdown",unlockTTS,{once:true})}f()};
  setTimeout(()=>{if(!d){diag("النطق ماخلصش في الوقت");f()}},Math.min(20000,3000+text.length*180));
  speechSynthesis.speak(u)})}
-async function bestVoice(bcp){const vs=speechSynthesis.getVoices();const L=bcp.toLowerCase().replace("_","-");const p=L.slice(0,2);const c=vs.filter(v=>{const l=v.lang.toLowerCase().replace("_","-");return l===L||l.startsWith(p)});if(!c.length)return null;const sc=v=>{let x=0;const l=v.lang.toLowerCase().replace("_","-");if(l===L)x+=4;if(!v.localService)x+=3;if(/google|neural|natural|online|enhanced|premium/i.test(v.name))x+=3;return x};return c.sort((a,b)=>sc(b)-sc(a))[0]}
+async function bestVoice(bcp){const vs=speechSynthesis.getVoices();const pref=localStorage.getItem("voice_"+String(bcp).toLowerCase().replace("_","-"));if(pref){const pv=vs.find(v=>v.name===pref);if(pv)return pv}const L=bcp.toLowerCase().replace("_","-");const p=L.slice(0,2);const c=vs.filter(v=>{const l=v.lang.toLowerCase().replace("_","-");return l===L||l.startsWith(p)});if(!c.length)return null;const sc=v=>{let x=0;const l=v.lang.toLowerCase().replace("_","-");if(l===L)x+=4;if(!v.localService)x+=3;if(/google|neural|natural|online|enhanced|premium/i.test(v.name))x+=3;return x};return c.sort((a,b)=>sc(b)-sc(a))[0]}
 function speak(text,bcp,rate){return new Promise(res=>{if(typeof muted!=="undefined"&&muted)return res();if(!("speechSynthesis" in window)){diag("المتصفح مفيهوش نطق");return res()}
  try{speechSynthesis.resume()}catch(e){}
  const u=new SpeechSynthesisUtterance(text);u.lang=bcp;u.rate=rate||1;u.volume=1;
@@ -62,8 +64,10 @@ async function loop(){
    if(!running)break;
    if(!heard)continue;
    setSt("بترجم…","sp");
+   const t0=performance.now();
    const out=await translate(heard,isAr?AR.code:l[0],isAr?l[0]:AR.code);
-   add(isAr?"me":"fr",isAr?"إنت قلت":"صديقك قال",isAr?out:out,heard);
+   const ms=Math.round(performance.now()-t0);
+   add(isAr?"me":"fr",(isAr?"إنت قلت":"صديقك قال")+" · ⚡"+ms+" ms",out,heard);
    setSt(isAr?"بقول الترجمة لصديقك…":"بقولك الترجمة…","sp");
    await speak(out,isAr?l[3]:AR.bcp,parseFloat($("rate").value));
    turn=isAr?"fr":"ar";
@@ -81,6 +85,35 @@ $("go").onclick=async()=>{
  running=true;turn="ar";$("go").textContent="إيقاف";$("go").classList.add("stop");
  try{if(navigator.wakeLock)await navigator.wakeLock.request("screen")}catch(e){}
  loop()};
+
+/* ---------- 1.16.0 call phrases ---------- */
+const PHR=[["استنى لحظة من فضلك","One moment please"],["ممكن تعيد تاني؟","Could you repeat that?"],["اتكلم أبطأ لو سمحت","Please speak slower"],["ممكن تكتبها؟","Could you type it?"],["شكرًا","Thank you"]];
+(function(){const go=$("go");if(!go)return;const card=document.createElement("div");card.className="card";
+ const t=document.createElement("div");t.style.cssText="font-size:14px;margin-bottom:8px;color:#dbe6ff";t.textContent="عبارات سريعة وقت المكالمة";card.appendChild(t);
+ const row=document.createElement("div");row.className="row";row.style.flexWrap="wrap";
+ PHR.forEach(pr=>{const b=document.createElement("button");b.className="sm";b.style.flex="0 0 auto";b.textContent=pr[0];
+  b.onclick=async()=>{unlockTTS();const l=LANGS[sel.value];add("me","عبارة سريعة",pr[1],pr[0]);setSt("بقول العبارة لصديقك…","sp");await speak(pr[1],l[3],parseFloat($("rate").value));setSt("جاهز","")};
+  row.appendChild(b)});
+ card.appendChild(row);go.parentNode.insertBefore(card,go)})();
+
+/* ---------- 1.18.0 transcript export ---------- */
+function transcriptText(){return Array.from(document.querySelectorAll("#log .m")).map(m=>{const who=m.querySelector("small")?m.querySelector("small").textContent:"";const tx=m.querySelector(".t")?m.querySelector(".t").textContent:"";const o=m.querySelector(".o")?m.querySelector(".o").textContent:"";return who+": "+tx+(o?"\n(الأصل: "+o+")":"")}).join("\n\n")}
+(function(){const lg=document.getElementById("log");if(!lg)return;const card=lg.closest(".card");if(!card)return;const row=document.createElement("div");row.className="row";row.style.marginTop="10px";
+ const c=document.createElement("button");c.className="sm";c.textContent="⧉ نسخ الحوار";c.onclick=async()=>{try{await navigator.clipboard.writeText(transcriptText());c.textContent="اتنسخ ✓";setTimeout(()=>c.textContent="⧉ نسخ الحوار",1500)}catch(e){}};
+ const d=document.createElement("button");d.className="sm";d.textContent="⬇ تنزيل txt";d.onclick=()=>{const b=new Blob([transcriptText()],{type:"text/plain;charset=utf-8"});const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="interp-call-"+new Date().toISOString().slice(0,16).replace(/[:T]/g,"-")+".txt";document.body.appendChild(a);a.click();a.remove()};
+ row.appendChild(c);row.appendChild(d);card.appendChild(row)})();
+
+/* ---------- 1.17.0 friend voice picker ---------- */
+(function(){const cards=document.querySelectorAll(".card");const card=cards[1];if(!card)return;const wrap=document.createElement("div");wrap.style.marginTop="10px";
+ const lb=document.createElement("label");lb.textContent="صوت لغة صديقك";wrap.appendChild(lb);
+ const s2=document.createElement("select");s2.id="ttsfvoice";wrap.appendChild(s2);
+ function fill(){const l=LANGS[sel.value];const pref=String(l[3]).toLowerCase().replace("_","-");const p2=pref.slice(0,2);s2.innerHTML='<option value="">تلقائي</option>';
+  speechSynthesis.getVoices().filter(v=>{const x=v.lang.toLowerCase().replace("_","-");return x===pref||x.startsWith(p2)}).forEach(v=>{const o=document.createElement("option");o.value=v.name;o.textContent=v.name;s2.appendChild(o)});
+  const cur=localStorage.getItem("voice_"+pref);if(cur)s2.value=cur}
+ fill();sel.addEventListener("change",fill);if("speechSynthesis" in window)speechSynthesis.addEventListener("voiceschanged",fill);
+ s2.onchange=()=>{const l=LANGS[sel.value];const pref=String(l[3]).toLowerCase().replace("_","-");if(s2.value)localStorage.setItem("voice_"+pref,s2.value);else localStorage.removeItem("voice_"+pref)};
+ card.appendChild(wrap)})();
+
 if("serviceWorker" in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js");
 if(location.search.includes("demo")){
  $("log").innerHTML="";add("me","إنت قلت (عرض تجريبي)","How are you doing today?","ازيك عامل ايه النهاردة؟");
