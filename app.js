@@ -5,7 +5,7 @@ function arVoiceInfo(){const v=speechSynthesis.getVoices();const ar=v.filter(x=>
 let _unl=false;function unlockTTS(){if(_unl||!("speechSynthesis" in window))return;_unl=true;try{const u=new SpeechSynthesisUtterance(" ");u.volume=0;speechSynthesis.speak(u);diag("فتحنا الصوت (unlock)")}catch(e){diag("unlock فشل")}}
 document.addEventListener("pointerdown",unlockTTS,{once:true});
 const $=id=>document.getElementById(id);
-const APPVER="1.39.0";
+const APPVER="1.44.0";
 const AR={code:"ar",bcp:"ar-EG"};
 const sel=$("lang");LANGS.forEach((l,i)=>{const o=document.createElement("option");o.value=i;o.textContent=l[2]+" "+l[1];sel.appendChild(o)});
 sel.value=localStorage.getItem("lang")||0;sel.onchange=()=>localStorage.setItem("lang",sel.value);
@@ -93,6 +93,7 @@ function updStats(){const el=$("stats");if(!el)return;const sec=startedAt?Math.f
    turn=isAr?"fr":"ar";if(localStorage.getItem("hap")==="on"&&navigator.vibrate){try{navigator.vibrate(30)}catch(e){}}
   }catch(e){
    if(e.message==="mic"){setSt("المايك مرفوض. اسمح بالمايك من إعدادات المتصفح.","");running=false;break}
+   if(e.message==="mic"){setSt("المايك وقف — بحاول أرجع…","sp");await new Promise(r=>setTimeout(r,1200));continue}
    setSt("مشكلة اتصال، بحاول تاني…","sp");await new Promise(r=>setTimeout(r,1500))}
  }
  focusMode(false);$("go").textContent="ابدأ الترجمة";$("go").classList.remove("stop")
@@ -103,7 +104,8 @@ $("go").onclick=async()=>{
  if(running){running=false;try{rec&&rec.abort()}catch(e){}speechSynthesis.cancel();setSt("وقفت","");return}
  try{const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});s.getTracks().forEach(t=>t.stop())}catch(e){setSt("المايك مرفوض","");return}
  running=true;focusMode(true);turn="ar";emptyN=0;turns=0;startedAt=Date.now();updStats();if(!window.__tick)window.__tick=setInterval(updStats,1000);$("go").textContent="إيقاف";$("go").classList.add("stop");
- try{if(navigator.wakeLock)await navigator.wakeLock.request("screen")}catch(e){}
+ try{if(navigator.wakeLock){window.__wl=await navigator.wakeLock.request("screen")}}catch(e){}
+ document.addEventListener("visibilitychange",async()=>{if(document.visibilityState==="visible"&&running&&navigator.wakeLock){try{window.__wl=await navigator.wakeLock.request("screen")}catch(e){}}});
  loop()};
 
 /* ---------- 1.16.0 call phrases ---------- */
@@ -239,6 +241,33 @@ function connCheck(){const el=$("conn");if(!el)return;el.textContent="بفحص �
    st2.parentNode.parentNode.appendChild(lab);
  }
 })();
+
+/* ---------- 1.40.0 type during call + 1.42.0 save phrase + 1.44.0 share ---------- */
+(function typedCall(){
+ const go=$("go");if(!go)return;
+ const box=document.createElement("div");box.className="card";box.id="typedBox";
+ const t=document.createElement("div");t.style.cssText="font-size:14px;margin-bottom:8px;color:#dbe6ff";t.textContent="اكتب بدل ما تتكلم (لو الصوت مش واضح)";box.appendChild(t);
+ const row=document.createElement("div");row.className="row";
+ const inp=document.createElement("input");inp.id="typedIn";inp.placeholder="اكتب جملتك بالعربي…";inp.style.cssText="flex:1;min-width:0;padding:12px;border-radius:12px;background:#0d2145;color:var(--txt);border:1px solid var(--line);font-size:15px";
+ const b=document.createElement("button");b.className="sm";b.id="typedSend";b.textContent="ترجم";b.style.flex="0 0 auto";
+ row.appendChild(inp);row.appendChild(b);box.appendChild(row);
+ go.parentNode.insertBefore(box,go.nextSibling);
+ async function sendTyped(){const x=inp.value.trim();if(!x)return;inp.value="";const l=LANGS[sel.value];
+  try{setSt("بترجم…","sp");const t0=performance.now();const out=await translate(x,AR.code,l[0]);const ms=Math.round(performance.now()-t0);
+   add("me","إنت كتبت · ⚡"+ms+" ms",out,x);turns++;lastLine={text:out,bcp:l[3]};updStats();
+   setSt("بقول الترجمة لصديقك…","sp");await speak(out,l[3],parseFloat($("rate").value));setSt("جاهز","")}
+  catch(e){setSt("الترجمة فشلت — جرّب تاني","")}}
+ b.onclick=sendTyped;inp.addEventListener("keydown",e=>{if(e.key==="Enter")sendTyped()});
+ const sb=document.createElement("button");sb.className="sm";sb.textContent="⭐ احفظ آخر جملة كعبارة";
+ sb.onclick=()=>{if(!lastLine){sb.textContent="مفيش جملة لسه";setTimeout(()=>sb.textContent="⭐ احفظ آخر جملة كعبارة",1200);return}
+  try{const arr=JSON.parse(localStorage.getItem("myphr")||"[]");arr.unshift({a:lastLine.text,b:lastLine.bcp});localStorage.setItem("myphr",JSON.stringify(arr.slice(0,20)));
+   sb.textContent="اتحفظت ✓";setTimeout(()=>sb.textContent="⭐ احفظ آخر جملة كعبارة",1200)}catch(e){}};
+ box.appendChild(sb);
+ const sh=document.createElement("button");sh.className="sm";sh.textContent="↗ شارك نص المكالمة";
+ sh.onclick=async()=>{const txt=transcriptText();if(!txt)return;try{if(navigator.share){await navigator.share({text:txt})}else{await navigator.clipboard.writeText(txt);sh.textContent="اتنسخت ✓";setTimeout(()=>sh.textContent="↗ شارك نص المكالمة",1200)}}catch(e){}};
+ box.appendChild(sh);
+})();
+
 if("serviceWorker" in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js");
 if(location.search.includes("demo")){
  $("log").innerHTML="";add("me","إنت قلت (عرض تجريبي)","How are you doing today?","ازيك عامل ايه النهاردة؟");
